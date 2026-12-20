@@ -1,0 +1,34 @@
+*{box-sizing:border-box}body{margin:0;background:#f5f5fa;color:#202037;font:15px/1.55 "Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:0;background:none;font-weight:600}
+.login{display:grid;grid-template-columns:48% 52%;min-height:100vh;background:linear-gradient(135deg,#fff 60%,#f8f8ff)}
+.login aside{background:#592877;display:grid;place-items:center;overflow:hidden}
+.login aside div{width:100%;aspect-ratio:922/981;background:url(reference.png) left center/208% 100% no-repeat}
+.login main{display:grid;place-items:center;padding:30px}.login form{width:min(100%,500px)}
+.brand{display:flex;align-items:center;gap:18px;font-size:clamp(20px,2vw,29px);font-weight:650}
+.brand b,.logo{background:radial-gradient(circle,#ff7616 43%,#613184 45%);color:#602d80;display:grid;place-items:center;width:2.9em;height:2.9em;border-radius:16%;flex:none}
+small,.overline{display:block;font-weight:600;font-size:11px;letter-spacing:1.5px;color:#79758d}
+.login h2{margin:44px 0 2px}p{margin:4px 0 18px;color:#716d83}
+.login label{display:block;position:relative;margin:30px 0;color:#434057;font-weight:500}
+.login input{display:block;width:100%;border:none;border-bottom:2px solid #d3d5e1;padding:12px 55px 12px 0;background:none;font-size:18px}
+#eye{position:absolute;right:0;bottom:14px;color:#67408d}.primary{background:#633185;color:white;border-radius:8px;padding:11px 20px}
+.login .primary{width:100%;letter-spacing:1px;padding:16px;margin-top:15px}[role=alert]{color:#ad264a}
+header,.row,nav,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{background:#241638;color:white;padding:16px 5%}
+.logo{font-size:15px}.spacer{flex:1}header strong{font-size:21px}.tag{background:#fff2da;color:#85501a;padding:5px 11px;border-radius:20px;font-size:12px;font-weight:600}
+.wrap{width:min(90%,1380px);margin:32px auto}h1,h2,h3{margin:0;line-height:1.35}h1{font-size:32px;letter-spacing:-1px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:24px 0}
+.cards button,article,section{background:white;border:1px solid #e5e3ee;border-radius:14px;padding:22px;text-align:left;min-width:0}
+.cards button{color:#716b84}.cards strong{display:block;font-size:34px;color:#302041}.cards button:hover,.selected{background:#f1eaf9}
+nav{gap:6px;border-bottom:1px solid #e6e4ec;margin-bottom:16px}nav button{padding:12px 10px;color:#777189;border-bottom:3px solid transparent}
+nav .active{color:#642f86;border-color:#723992}.grid{display:grid;grid-template-columns:2fr 1fr;gap:18px}
+.search{padding:9px 13px;border:1px solid #ddd8e9;border-radius:8px;max-width:100%;background:white}
+.line{width:100%;padding:15px 10px;text-align:left;border-top:1px solid #eeeaf4;overflow-wrap:anywhere}
+.line:hover{background:#faf8fe}.line span:first-child{flex:1;min-width:130px}.muted{color:#777189;font-weight:400;font-size:13px}
+meter{width:85px;accent-color:#65368b}.score{color:#b23740;font-size:18px}.detail{overflow-wrap:anywhere}
+.detail p{margin:4px 0 14px}.detail h3{margin:6px 0 16px}.path{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+.path button{background:#eee8fa;color:#57367f;padding:10px;border-radius:7px;overflow-wrap:anywhere}.path button:last-child{background:#fff0e9;color:#9c481d}
+footer{margin:20px 0;color:#716b84}a{color:#65368b}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.login{display:block;padding-top:8vh}.login aside{display:none}.wrap{width:94%}article,section,.cards button{padding:14px}}
+.summary{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 20px;padding:18px;background:#ede9f6;border-radius:12px}
+.detail textarea{display:block;width:100%;min-height:84px;padding:12px;margin:12px 0;font:inherit;border:1px solid #ddd8e9;border-radius:8px;resize:vertical}
+.detail select,.detail button{margin:10px 0}.track{height:9px;background:#eeeaf4;border-radius:6px;overflow:hidden;margin:6px 0}.track div{height:100%;background:#774498}
+.trend{margin:14px 0 22px}article{overflow-wrap:anywhere}

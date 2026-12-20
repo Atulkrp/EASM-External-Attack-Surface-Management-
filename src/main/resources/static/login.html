@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · EASM</title><link rel="stylesheet" href="/style.css"></head>
+<body class="login">
+<aside aria-label="Bank security illustration"><div></div></aside>
+<main><form method="post" action="/login">
+<div class="brand"><b>AU</b><div>AU Small Finance Bank<small>EASM &nbsp; / &nbsp; HACKATHON PROTOTYPE</small></div></div>
+<h2>Log in to your account</h2><p>Use your EASM analyst account only.</p>
+<input type="hidden" name="_csrf">
+<label>User ID<input name="username" placeholder="Enter your User ID" required autocomplete="username"></label>
+<label>Password<input name="password" type="password" placeholder="Enter your password" required autocomplete="current-password">
+<button id="eye" type="button">Show</button></label>
+<p role="alert"></p><button class="primary" disabled>LOGIN</button>
+</form></main>
+<script>
+const form=document.querySelector('form'), alertBox=document.querySelector('[role=alert]');
+if(location.search.includes('error')) alertBox.textContent='Check your user ID and password.';
+fetch('/token').then(r=>r.json()).then(data=>{
+ form.elements._csrf.value=data.token;
+ form.querySelector('.primary').disabled=false;
+}).catch(()=>alertBox.textContent='Session unavailable. Reload this page.');
+document.querySelector('#eye').onclick=function(){
+ const field=form.elements.password;
+ field.type=field.type==='password'?'text':'password';
+ this.textContent=field.type==='password'?'Show':'Hide';
+};
+</script></body></html>

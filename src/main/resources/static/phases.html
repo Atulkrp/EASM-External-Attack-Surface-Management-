@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EASM · Phase review</title><link rel="stylesheet" href="/style.css">
+<style>
+header a{color:white}.wrap{max-width:1180px}nav{margin:20px 0}nav button{flex:1}
+article{overflow:auto}section{margin:18px 0;background:#f1edf8}
+h2{margin:6px 0 12px}table{border-collapse:collapse;width:100%;margin:16px 0}td,th{text-align:left;padding:11px;border-bottom:1px solid #eee9f5;max-width:370px;overflow-wrap:anywhere}th{color:#633185}
+input,select{margin:6px 0;padding:8px;border:1px solid #ccc4d8;border-radius:6px;max-width:100%}
+#result{margin:12px 0;font-weight:600;color:#562878}label{display:block;margin:10px 0}
+[hidden]{display:none!important}#lead{padding:14px;background:#f6f6fa}
+</style></head>
+<body><header><b class="logo">AU</b><strong>EASM</strong> / Phase review<span class="spacer"></span><span class="tag" id="scope"></span><a href="/dashboard.html">Exposure overview</a></header>
+<main class="wrap"><div class="row"><h1>From evidence to action</h1><span class="spacer"></span><button onclick="location.reload()">Refresh</button><button id="export" class="primary" disabled>Export phase report</button></div>
+<nav id="steps"></nav><article>
+<small id="stage"></small><h2 id="title">Loading evidence…</h2><p id="story"></p>
+<div class="summary" id="metrics"></div><div id="rows"></div>
+<form id="lead" hidden><h3>Record a sanitized intelligence lead</h3>
+<p>Use an approved source reference only. Do not enter passwords, personal details or raw leaked material. Saving opens an investigation for this snapshot.</p>
+<label>Service <select id="host" required></select></label>
+<label>Source or ticket reference <input id="source" maxlength="90" pattern="[a-zA-Z0-9_ .:\/#\-]+" required></label>
+<label>Observation time (local) <input id="observed" type="datetime-local" required></label>
+<label>Category <select id="kind"><option>Vendor incident</option><option>Advisory update</option><option>Exposure notification</option><option>IOC report</option></select></label>
+<label>Source confidence (%) <input id="confidence" type="number" min="0" max="100" required></label>
+<button class="primary">Save as investigating</button></form>
+<div id="evaluate" hidden><h3>Compare version matches with independent labels</h3>
+<p>Use a JSON array covering every imported host exactly once. Each entry requires host and a boolean applicable. Labels are processed in this browser only.</p>
+<input type="file" id="labels" accept=".json" aria-label="Independent labels"><button id="fixture" hidden>Run synthetic control</button>
+<p id="validation"></p></div>
+<div role="status" id="result"></div>
+<section><small>WHAT TO TELL THE JURY</small><h3 id="pitch"></h3><p id="limit"></p></section>
+<div class="row"><button id="prev">← Previous</button><span class="spacer"></span><button class="primary" id="next">Next phase →</button></div>
+</article></main>
+<script>
+const el=id=>document.getElementById(id), put=(id,s)=>el(id).textContent=s;
+const stages=[
+ ['Scope','Scope & foundations','Check the workspace, permitted domain, evidence source and collection date before interpreting any finding.','We keep demonstration data separate and reject duplicate or out-of-scope hosts.','Approval references are supplied by the operator. A matching suffix alone cannot prove ownership.'],
+ ['Inventory','Discover & inventory','Read the service register alongside infrastructure, API and environment evidence. Shadow means the supplied known flag is false.','Each record has an owner, a source claim and a confidence value for review.','Inventory comes from approved exports. Environment is inferred from host labels. Confidence is supplied, and unclassified services need review.'],
+ ['Assessment','Fingerprint & assess','Compare the supplied software version with its advisory. An exact match creates a review candidate.','The analyst can examine why a version was flagged and record a false positive.','Products and advisories are supplied together. Version ranges, backports, prerequisites and configuration checks require independent evidence.'],
+ ['Ecosystem','Correlate ecosystem','Group services by vendor. Use Graph on the dashboard to follow a service to its technology and advisory.','A single provider can support several business functions. We can identify the affected owners quickly.','A shared dependency describes potential impact. It does not prove compromise or a traversable attack path.'],
+ ['Intelligence','Threat intelligence','Review imported advisory metadata and record a sanitized notification against an existing service.','We preserve the source reference, observation time and confidence while keeping sensitive evidence outside this dashboard.','Analyst-entered leads stay unverified. No live feed or dark-web collection is connected. A lead opens review without changing the score.'],
+ ['Action','Prioritize & operationalize','Compare scores, business owners and next actions. Use the dashboard review panel to document the decision.','We can explain why one service comes first and who should investigate it.','Scores are prototype priorities, not probabilities. Reviews apply to one snapshot. The owner must independently verify remediation.'],
+ ['Validation','Validate & demonstrate','Measure known inventory share, classification coverage and snapshot age. Supply independent labels to test the exact-version rule.','We report measured outcomes separately from untested assumptions.','A controlled example checks the calculation only. Real precision and recall require independently validated outcomes, including negatives.']
+];
+let data, index=0, report, elapsed, token;
+function table(head,rows){
+ const t=document.createElement('table');
+ for(const [i,row] of [head,...rows].entries()){
+  const tr=t.insertRow();
+  for(const value of row){const c=document.createElement(i?'td':'th');c.textContent=value===null||value===undefined||value===''?'—':String(value);tr.append(c)}
+ }
+ el('rows').replaceChildren(t);
+}
+const pct=(n,d)=>d?(100*n/d).toFixed(1)+'%':'Unavailable';
+function show(i){
+ index=i;location.hash=String(i);put("validation","");el("labels").value="";
+ const [tab,title,story,pitch,limit]=stages[i];
+ put('stage','PHASE '+i+' / 6');put('title',title);put('story',story);put('pitch',pitch);put('limit',limit);put('result','');
+ Array.from(el('steps').children).forEach((b,k)=>b.classList.toggle('active',k===i));
+ el('prev').disabled=i===0;el('next').disabled=i===6;
+ const a=data.assets,f=data.findings,h=data.history[0],p=data.provenance,n=a.length;
+ const matches=f.filter(x=>x.status==='Version match').length, known=a.filter(x=>x.known).length;
+ const leads=data.reviews.filter(r=>r.snapshotId===h?.sid&&r.note.startsWith('Intel lead | '));
+ el('lead').hidden=i!==4||!n;el('evaluate').hidden=i!==6||!n;
+ el('fixture').hidden=!data.demo;
+ let head,rows,metrics={};
+ switch(i){
+ case 0:
+  metrics={'Workspace':data.demo?'Synthetic':'Inventory','Scope':data.scope,'Imports shown':data.history.length};
+  head=['Source','Approval reference','Collected UTC','Latest import'];
+  rows=[[data.demo?'Synthetic fixtures':p.source,data.demo?'Demo only':p.approvalReference,p.collectedAt,h?.stamp]];break;
+ case 1:
+  metrics={'Services':n,'Known':known,'Shadow':n-known,'APIs':a.filter(x=>x.api).length};
+  head=['Host','Environment','Service / API','Infrastructure / certificate','Evidence','Confidence'];
+  rows=f.map(x=>[x.asset.host,x.environment,[x.asset.service,x.asset.api].filter(Boolean).join(' · '),[x.asset.infrastructure,x.asset.certificate].filter(Boolean).join(' · '),x.asset.evidence,x.asset.confidence+'%']);break;
+ case 2:
+  metrics={'Products supplied':a.filter(x=>x.software).length,'Version matches':matches};
+  head=['Service','Product','Observed version','Advisory','Affected version','Result'];
+  rows=f.map(x=>[x.asset.host,x.asset.software,x.asset.version,x.asset.advisory,x.asset.advisory?x.asset.affectedVersion:'',x.status]);break;
+ case 3:{
+  const vendors=new Map();
+  for(const x of f){const key=x.asset.vendor.trim().toLowerCase();if(!key)continue;if(!vendors.has(key))vendors.set(key,[]);vendors.get(key).push(x)}
+  metrics={'Vendors':vendors.size,'Shared providers':[...vendors.values()].filter(g=>g.length>1).length};
+  head=['Provider','Services','Business functions','Owners','Highest score'];
+  rows=[...vendors.values()].map(g=>[g[0].asset.vendor,g.length,g.map(x=>x.asset.service).join(', '),[...new Set(g.map(x=>x.asset.owner))].join(', '),g[0].score]);break}
+ case 4:
+  metrics={'Advisory records':a.filter(x=>x.advisory).length,'Current leads shown':leads.length};
+  head=['Service','Source / advisory','Context','Disposition'];
+  rows=[...leads.map(r=>[r.host,r.note,r.recorded,'Lead recorded']),...f.filter(x=>x.asset.advisory).map(x=>[x.asset.host,x.asset.advisory,'CVSS '+x.asset.cvss+' · EPSS '+pct(x.asset.epss,1)+' · KEV '+(x.asset.kev?'Yes':'No'),x.status])];break;
+ case 5:
+  metrics={'Priority ≥65':f.filter(x=>x.score>=65).length,'Changes':data.changes.length};
+  head=['Service','Score','Basis','Owner','Action','Latest review'];
+  rows=f.map(x=>[x.asset.host,x.score,x.rationale,x.asset.owner,x.fix,x.decisions[0]?.state||'Open']);break;
+ case 6:
+  metrics={'Known share':pct(known,n),'Environment assigned':pct(f.filter(x=>x.environment!=='Unclassified').length,n),'Overview request':elapsed+' ms'};
+  head=['Measure','Value','Interpretation'];
+  rows=[['Collection age',p.collectedAt?Math.floor((Date.now()-Date.parse(p.collectedAt))/60000)+' minutes':'Unavailable','Time since supplied collection'],['Evidence present',pct(a.filter(x=>x.evidence.trim()).length,n),'Presence only'],['Change events',data.changes.length,'Latest two imports, or initial baseline'],['Score explanations',pct(f.filter(x=>x.rationale&&x.fix).length,n),'Both rationale and action present']];break;
+ }
+ if(!n)put('result','No snapshot in this workspace. Import an approved inventory from Exposure overview. No exposure assessment is available.');
+ el('metrics').replaceChildren();
+ for(const [k,v] of Object.entries(metrics)){const b=document.createElement('b');b.textContent=k+' · '+v;el('metrics').append(b)}
+ table(head,rows);report={workspace:data.demo?'Synthetic':'Inventory',scope:data.scope,provenance:p,snapshot:h,phase:i,title,metrics,head,rows,limit};
+}
+function evaluate(labels,mode){
+ const truth=new Map();
+ if(!Array.isArray(labels)||labels.length!==data.assets.length)throw Error();
+ for(const label of labels){
+  if(typeof label.applicable!=='boolean'||truth.has(label.host))throw Error();
+  truth.set(label.host,label.applicable);
+ }
+ const counts={TP:0,FP:0,TN:0,FN:0};
+ for(const f of data.findings){
+  if(!truth.has(f.asset.host))throw Error();
+  const predicted=f.status==='Version match',actual=truth.get(f.asset.host);
+  counts[predicted?(actual?'TP':'FP'):(actual?'FN':'TN')]++;
+ }
+ const {TP,FP,TN,FN}=counts;
+ const results={mode,...counts,precision:pct(TP,TP+FP),recall:pct(TP,TP+FN),falsePositiveRate:pct(FP,FP+TN)};
+ report.evaluation=results;put('validation',Object.entries(results).map(([k,v])=>k+' '+v).join(' · '));
+}
+el('labels').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ delete report.evaluation;
+ try{if(file.size>250000)throw Error();const text=await file.text();if(index===6)evaluate(JSON.parse(text),'Supplied labels')}
+ catch{put('validation','Check label types and exact inventory coverage. No results calculated.')}
+};
+el('fixture').onclick=()=>{
+ const hosts=['prod-pay','uat-cards','prod-portal','qa-mobile','dev-ledger','sandbox-id','test-reports','archive'];
+ try{evaluate(hosts.map(h=>({host:h+'.example.test',applicable:['prod-pay','qa-mobile'].includes(h)})),'Synthetic control only')}
+ catch{put('validation','Control requires the original eight demo hosts.')}
+};
+el('lead').onsubmit=async e=>{
+ e.preventDefault();const form=e.target,button=form.querySelector('button');
+ const observed=new Date(el('observed').value);
+ if(!el('source').value.trim()||!Number.isFinite(+observed)||observed>new Date()){put('result','Check source and observation time.');return}
+ const note=['Intel lead',el('kind').value,el('source').value.trim(),observed.toISOString(),el('confidence').value+'%','Unverified'].join(' | ');
+ button.disabled=true;
+ try{
+  const r=await fetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({snapshotId:data.history[0].sid,host:el('host').value,state:'Investigating',note})});
+  if(!r.ok||r.redirected)throw Error();location.reload();
+ }catch{put('result','Save failed. Refresh and check your session and snapshot.');button.disabled=false}
+};
+el('export').onclick=()=>{
+ const link=document.createElement('a');link.download='EASM-phase-'+index+'.json';
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+async function load(){
+ const start=performance.now();
+ const r=await fetch('/api/overview');if(r.redirected){location.replace('/login.html');return}
+ if(!r.ok)throw Error();data=await r.json();elapsed=Math.round(performance.now()-start);
+ token=(await (await fetch('/token')).json()).token;
+ put('scope',(data.demo?'Synthetic demo':'Inventory')+' · '+data.scope);
+ for(const a of data.assets)el('host').add(new Option(a.host,a.host));
+ for(const f of data.findings)f.decisions=data.reviews.filter(r=>r.snapshotId===data.history[0].sid&&r.host===f.asset.host);
+ stages.forEach(([name],i)=>{const b=document.createElement('button');b.textContent=i+' · '+name;b.onclick=()=>show(i);el('steps').append(b)});
+ el('next').onclick=()=>show(index+1);el('prev').onclick=()=>show(index-1);el('export').disabled=false;
+ show(/^#[0-6]$/.test(location.hash)?Number(location.hash.slice(1)):0);
+}
+window.onhashchange=()=>{if(data && /^#[0-6]$/.test(location.hash) && Number(location.hash.slice(1))!==index)show(Number(location.hash.slice(1)))};
+load().catch(()=>put('title','Unable to load evidence. Refresh to retry.'));
+</script></body></html>
+

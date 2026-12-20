@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exposure overview · EASM</title><link rel="stylesheet" href="/style.css"></head>
+<body><easm-app>Loading inventory…</easm-app>
+<script type="text/plain" id="view">
+<header><b class="logo">AU</b><strong>EASM</strong> / Intelligence workspace <span class="spacer"></span>
+<span class="tag">{{data.demo ? 'Synthetic demo' : 'Imported evidence'}} · {{data.scope}}</span>
+<a style="color:white" href="/phases.html">Phase review · 0–6</a>
+<form action="/logout" method="post"><input type="hidden" name="_csrf" [value]="token"><button>Sign out</button></form></header>
+<main class="wrap">
+<div class="row"><div><small>SECURITY OPERATIONS</small><h1>Exposure overview</h1></div><span class="spacer"></span>
+<button (click)="reload()">Refresh</button><button (click)="download()">Export JSON ↓</button>
+<input hidden #file type="file" accept=".json" (change)="upload(file)">
+<button class="primary" (click)="file.click()">Import snapshot</button></div>
+<p role="alert">{{error}}</p>
+<p *ngIf="data.provenance && data.provenance.source">Source · {{data.provenance.source}} &nbsp; | &nbsp; Approval reference · {{data.provenance.approvalReference}} &nbsp; | &nbsp; Collected · {{data.provenance.collectedAt}}</p>
+<p *ngIf="data.demo===false && !data.assets.length">No inventory imported. Supply an approved JSON export with source, approvalReference, collectedAt and assets.</p>
+<div class="cards">
+<button (click)="open('Assets')">Total assets<strong>{{data.findings.length}}</strong></button>
+<button (click)="open('Shadow')">Outside inventory<strong>{{count('Shadow')}}</strong></button>
+<button (click)="open('Advisories')">Version matches<strong>{{matches()}}</strong></button>
+<button (click)="open('Changes')">Latest changes<strong>{{data.changes.length}}</strong></button>
+</div>
+<div class="summary" *ngIf="data.history && data.history.length">
+<div><small>KNOWN SHARE OF IMPORT</small><b>{{coverage()}}% known</b></div>
+<div><small>UNDOCUMENTED APIs</small><b>{{count('Undocumented')}}</b></div>
+<div><small>EXTERNAL NON-PRODUCTION</small><b>{{count('Non-production')}}</b></div>
+<div><small>HIGH PRIORITY · 65+</small><b>{{count('Priority')}}</b></div>
+</div>
+<div class="grid">
+<article>
+<nav><button *ngFor="let t of tabs" [class.active]="tab===t" (click)="open(t)">{{t}}</button></nav>
+<div *ngIf="tab==='Changes'">
+<h3>Snapshot comparison</h3><p>Missing entries require confirmation.</p>
+<div class="line" *ngFor="let change of data.changes">{{change}}</div>
+<h3>Risk history</h3><p>Maximum score per import · latest first</p>
+<div class="trend" *ngFor="let h of data.history"><b>#{{h.sid}} · {{h.peak}} / 100</b><div class="track"><div [style.width.%]="h.peak"></div></div>
+<span class="muted">{{h.services}} services · {{h.shadow}} shadow · {{h.stamp}} · {{h.author}}</span></div>
+<h3>Review log</h3><p *ngFor="let r of data.reviews">#{{r.snapshotId}} · {{r.host}} · {{r.state}} · {{r.note}} · {{r.actor}} · {{r.recorded}}</p></div>
+<div *ngIf="tab!=='Changes'">
+<div class="row"><h3>{{tab}}</h3><span class="spacer"></span><input class="search" placeholder="Search evidence…" [value]="query" (input)="search($event.target.value)"></div>
+<p>{{visible.length}} services · Highest risk first</p>
+<div *ngIf="tab==='Vendors'">
+<button class="line" *ngFor="let v of vendorList" (click)="search(v.name)"><span>{{v.name}} · {{v.total}} services<br><span class="muted">{{v.impact}}</span></span>Peak {{v.peak}}</button>
+</div>
+<div *ngIf="tab!=='Graph'">
+<button *ngFor="let f of visible" class="line" [class.selected]="selected===f" (click)="choose(f)">
+<span>{{f.asset.host}}<br><span class="muted">{{caption(f)}}</span></span>
+<span class="muted">{{f.environment}}<br>{{state(f)}}</span>
+<meter min="0" max="100" low="40" high="65" optimum="0" [value]="f.score"></meter><b class="score">{{f.score}}</b>
+</button></div>
+<div *ngIf="tab==='Graph'">
+<p>Vendor → service → software → advisory. Select a node for its evidence.</p>
+<div class="path" *ngFor="let f of visible">
+<button (click)="search(f.asset.vendor);choose(f)">{{f.asset.vendor || 'Unassigned'}}</button> →
+<button (click)="choose(f)">{{f.asset.host}}</button> →
+<button (click)="search(f.asset.software);choose(f)">{{f.asset.software}} {{f.asset.version}}</button>
+<span *ngIf="f.asset.advisory">→</span><button *ngIf="f.asset.advisory" (click)="choose(f)">{{f.asset.advisory}}</button></div></div>
+<p *ngIf="!visible.length">No matching services. Import a full snapshot or change the filter.</p>
+</div></article>
+<section class="detail" *ngIf="selected">
+<small>ANALYST REVIEW &nbsp; / &nbsp; {{selected.score}} OF 100</small><h3>{{selected.asset.host}}</h3>
+<b>{{selected.asset.service}} · {{selected.environment}}</b>
+<p>{{selected.asset.external?'External':'Internal'}} · {{selected.asset.known?'In inventory':'Ownership unconfirmed'}} · Criticality {{selected.asset.criticality}}/5</p>
+<small>INFRASTRUCTURE</small><p>{{selected.asset.infrastructure}} · {{selected.asset.certificate}}</p>
+<small>API</small><p>{{selected.asset.api || 'None supplied'}} {{selected.asset.api && !selected.asset.documented?'· Undocumented':''}}</p>
+<small>TECHNOLOGY & ADVISORY</small><p>{{selected.asset.software}} {{selected.asset.version}} · {{selected.status}}
+<span *ngIf="selected.asset.advisory"><br>{{selected.asset.advisory}} · affected {{selected.asset.affectedVersion}}<br>
+CVSS {{selected.asset.cvss}} · EPSS {{selected.asset.epss*100}}% · KEV {{selected.asset.kev?'Yes':'No'}}</span></p>
+<small>DEPENDENCY IMPACT</small><p>{{selected.asset.vendor || 'None supplied'}} · {{selected.reach}} linked services</p>
+<small>EVIDENCE · {{selected.asset.confidence}}% SUPPLIED CONFIDENCE</small><p>{{selected.asset.evidence}}</p>
+<p>{{selected.rationale}}</p><b>{{selected.asset.owner}}</b><p>{{selected.fix}}</p>
+<small>REVIEW · {{state(selected)}}</small>
+<select class="search" #status aria-label="Review status">
+<option>Investigating</option><option>Confirmed</option><option>False positive</option><option>Remediated</option><option>Reopened</option></select>
+<textarea #note maxlength="500" placeholder="Review evidence or action taken" aria-label="Review note"></textarea>
+<button class="primary" (click)="review(status.value,note)" [disabled]="saving">Save review</button>
+<p *ngFor="let r of selected.decisions">{{r.state}} · {{r.note}}<br><span class="muted">{{r.actor}} · {{r.recorded}}</span></p>
+</section></div>
+<footer>File monitor · {{data.monitor}} &nbsp; / &nbsp; <a *ngIf="data.demo" href="/sample.json" download>Example JSON</a> · Import replaces the current view. History is retained.</footer>
+</main>
+</script>
+<script src="/lib/Reflect.js"></script>
+<script src="/lib/zone.min.js"></script>
+<script src="/lib/Rx.min.js"></script>
+<script src="/lib/core.umd.min.js"></script>
+<script src="/lib/common.umd.min.js"></script>
+<script src="/lib/compiler.umd.min.js"></script>
+<script src="/lib/platform-browser.umd.min.js"></script>
+<script src="/lib/platform-browser-dynamic.umd.min.js"></script>
+<script>
+const App=ng.core.Component({selector:'easm-app',template:document.getElementById('view').textContent}).Class({
+ constructor:function(){
+  this.tabs=['Assets','Shadow','APIs','Infrastructure','Advisories','Vendors','Graph','Changes','Non-production','Undocumented','Technology','Priority','Review queue'];
+  this.data={findings:[],changes:[]};this.tab='Assets';this.visible=[];this.query='';this.reload();
+  setInterval(()=>{if(!document.hidden && !this.saving && !document.querySelector("textarea:not(:placeholder-shown)")) this.reload()},60000);
+ },
+ reload:function(){
+  Promise.all(['/token','/api/overview'].map(url=>fetch(url).then(r=>{
+    if(r.redirected)location.replace('/login.html');
+    return r.json();
+  }))).then(([csrf,data])=>{
+    const host=this.selected && this.selected.asset.host;
+    this.token=csrf.token;this.data=data;
+    const current=data.history[0];
+    data.findings.forEach(f=>{f.decisions=data.reviews.filter(r=>current && r.snapshotId===current.sid && r.host===f.asset.host)});this.error='';this.search(this.query);
+    this.selected=this.visible.find(f=>f.asset.host===host)||this.selected;
+  }).catch(()=>this.error='Could not load inventory. Refresh to retry.');
+ },
+ filter:function(t,f){
+  const a=f.asset;
+  if(t==='Priority')return f.score>=65;
+  if(t==='Technology')return !!a.software;
+  if(t==='Undocumented')return !!a.api&&!a.documented;
+  if(t==='Non-production')return a.external && !['Production','Unclassified'].includes(f.environment);
+  if(t==='Review queue')return !['False positive','Remediated'].includes(this.state(f));
+  return t==='Shadow'?!a.known:t==='APIs'?!!a.api:t==='Advisories'?!!a.advisory:t==='Vendors'?!!a.vendor:true;
+ },
+ count:function(t){return this.data.findings.filter(f=>this.filter(t,f)).length},
+ matches:function(){return this.data.findings.filter(f=>f.status==='Version match').length},
+ choose:function(f){const note=document.querySelector("textarea");if(note)note.value="";this.selected=f},
+ open:function(t){this.tab=t;this.search('')},
+ search:function(q){
+   this.query=q; this.visible=this.data.findings.filter(f=>this.filter(this.tab,f)&&JSON.stringify(Object.values(f.asset).concat(f.environment)).toLowerCase().includes(q.toLowerCase()));
+   if(this.selected!==this.visible[0])this.choose(this.visible[0]);this.vendorList=this.tab==="Vendors"?this.vendors():[];
+ },
+ caption:function(f){
+   const a=f.asset;
+   return ({Technology:a.software+' '+a.version,Undocumented:a.api,APIs:a.api,Infrastructure:a.infrastructure,Advisories:a.advisory+' · '+f.status,Vendors:a.vendor+' · '+f.reach+' services'})[this.tab]||a.service+' · '+a.owner;
+ },
+ coverage:function(){return Math.round(100*(1-this.count("Shadow")/this.data.findings.length))},
+ vendors:function(){
+   const groups=new Map();
+   this.visible.forEach(f=>{
+     const a=f.asset,key=a.vendor.trim().toLowerCase();
+     if(!groups.has(key))groups.set(key,{name:a.vendor,total:0,peak:0,services:[]});
+     const g=groups.get(key);g.total++;g.peak=Math.max(g.peak,f.score);g.services.push(a.service);
+     g.impact=g.services.join(" · ");
+   });
+   return Array.from(groups.values());
+ },
+ state:function(f){const r=f.decisions[0];return r?r.state:"Open"},
+ review:function(state,note){
+   if(!note.value.trim()){this.error="Add a review note first.";return}
+   this.saving=true;
+   const body=JSON.stringify({snapshotId:this.data.history[0].sid,host:this.selected.asset.host,state,note:note.value});
+   fetch("/api/reviews",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-TOKEN":this.token},body})
+    .then(r=>{if(!r.ok || r.redirected)throw Error();note.value="";this.saving=false;this.reload()})
+    .catch(()=>{this.saving=false;this.error="Review not saved. Refresh and check the latest snapshot."});
+ },
+ upload:function(input){
+   const file=input.files[0];input.value='';if(!file)return;
+   if(file.size>1000000){this.error='File exceeds 1 MB.';return}
+   file.text().then(body=>fetch('/api/snapshot',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':this.token},body}))
+    .then(r=>{if(r.status===409){this.error="Use a newer collection timestamp.";return}if(!r.ok||r.redirected)throw Error();this.open('Assets');this.reload()})
+    .catch(()=>this.error='Import failed. Check source, approval reference, timestamp, scope, required fields, duplicate hosts and session.');
+ },
+ download:function(){
+   const link=document.createElement('a');link.download='easm-snapshot.json';
+   link.href=URL.createObjectURL(new Blob([JSON.stringify(this.data.demo?this.data.assets:Object.assign({},this.data.provenance,{assets:this.data.assets}),null,2)],{type:'application/json'}));
+   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+ }
+});
+const Module=ng.core.NgModule({imports:[ng.platformBrowser.BrowserModule],declarations:[App],bootstrap:[App]}).Class({constructor:function(){}});
+ng.platformBrowserDynamic.platformBrowserDynamic().bootstrapModule(Module);
+</script></body></html>
+
+
+
+
+
